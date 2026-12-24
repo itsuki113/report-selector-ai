@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>講義レポート自動選出 | 大学講義向けAI選出ワークベンチ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='8' y1='13' x2='16' y2='13'/%3E%3Cline x1='8' y1='17' x2='13' y2='17'/%3E%3C/svg%3E" />
+  <meta name="description" content="Googleフォームで回収した大学講義のレポート（CSV / Excel）をブラウザ上で読み込み、Gemini APIで自動選出するバックエンド不要の静的Webアプリ。" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- CDN Libraries (CSV & Excel Parsing) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <!-- Sticky Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="13" y2="17"></line>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">講義レポート自動選出</h1>
+          <p class="brand-subtitle">Googleフォーム回収データ向け・ローカル完結型</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div id="api-status-indicator" class="api-status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label" id="api-status-label">APIキー未設定</span>
+          <span class="status-model" id="api-status-model"></span>
+        </div>
+        <button type="button" id="open-api-settings-btn" class="btn btn-secondary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>API設定</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="app-main">
+    <!-- Compact Step Indicator -->
+    <nav class="step-bar" aria-label="作業ステップ">
+      <ol class="step-list">
+        <li class="step-item is-active" id="step-nav-1" aria-current="step">
+          <span class="step-num">1</span>
+          <span class="step-text">
+            <strong>データ読み込み・設定</strong>
+            <small>列マッピングと事前抽出条件</small>
+          </span>
+        </li>
+        <li class="step-connector" aria-hidden="true"></li>
+        <li class="step-item is-upcoming" id="step-nav-2">
+          <span class="step-num">2</span>
+          <span class="step-text">
+            <strong>AI選出・精読 / 検証</strong>
+            <small id="step-nav-2-desc">Gemini APIで自動評価・選抜</small>
+          </span>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- Local privacy notice (inline, subtle) -->
+    <div class="privacy-strip" role="note">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+      <span>読み込んだレポートデータおよびAPIキーはこのブラウザ内でのみ処理・保存され、外部の中継サーバーには送信されません。</span>
+    </div>
+
+    <!-- Section 1: Data Import -->
+    <section class="surface" id="import-section" aria-labelledby="import-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="import-heading" class="section-title">1. レポートデータの読み込み</h2>
+          <p class="section-desc">Googleスプレッドシートからダウンロードした CSV または Excel（.xlsx）ファイルを指定してください。</p>
+        </div>
+        <button type="button" id="load-sample-btn" class="btn btn-ghost">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>サンプルデータで試す</span>
+        </button>
+      </div>
+
+      <!-- Dropzone -->
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="CSVまたはExcelファイルをドラッグ＆ドロップ、またはクリックして選択">
+        <input type="file" id="file-input" class="visually-hidden" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" />
+        <div class="dropzone-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <p class="dropzone-title">ここにファイルをドラッグ＆ドロップ</p>
+        <p class="dropzone-hint">または <span class="dropzone-link">ファイルを選択</span>（対応形式: .csv / .xlsx / .xls）</p>
+      </div>
+
+      <!-- Error Banner -->
+      <div id="import-error" class="alert alert-error hidden" role="alert"></div>
+
+      <!-- Loaded File Summary -->
+      <div id="file-summary" class="file-summary hidden">
+        <div class="file-meta">
+          <div class="file-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+          </div>
+          <div class="file-info">
+            <strong id="file-name">-</strong>
+            <span id="file-details">-</span>
+          </div>
+        </div>
+        <div class="file-summary-actions">
+          <label class="sheet-picker hidden" id="sheet-picker-wrap">
+            <span>シート:</span>
+            <select id="sheet-select" class="input-select input-select-sm"></select>
+          </label>
+          <button type="button" id="replace-file-btn" class="btn btn-secondary btn-sm">ファイルを変更</button>
+          <button type="button" id="clear-file-btn" class="btn btn-ghost btn-sm">クリア</button>
+        </div>
+      </div>
+
+      <!-- Column Mapping Area (shown after file load) -->
+      <div id="mapping-container" class="mapping-container hidden">
+        <div class="mapping-header">
+          <div>
+            <h3 class="subsection-title">列マッピング確認</h3>
+            <p class="subsection-desc">1行目のヘッダーから自動判定しました。誤りがある場合はドロップダウンから手動で修正できます。</p>
+          </div>
+          <button type="button" id="auto-remap-btn" class="btn btn-ghost btn-sm">自動判定をやり直す</button>
+        </div>
+
+        <div id="mapping-warnings" class="alert alert-warning hidden" role="alert"></div>
+
+        <div class="mapping-grid" id="mapping-grid">
+          <!-- Rendered dynamically by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Selection Configuration -->
+    <section class="surface" id="config-section" aria-labelledby="config-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="config-heading" class="section-title">2. 選出設定</h2>
+          <p class="section-desc">抽出件数・表示モード・事前除外フィルターを設定します。変更は下のプレビューに即時反映されます。</p>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <!-- Extraction Count -->
+        <div class="field-group">
+          <label for="setting-target-count" class="field-label">抽出件数</label>
+          <div class="input-with-unit">
+            <input type="number" id="setting-target-count" class="input-control" min="1" max="1000" step="1" value="50" />
+            <span class="input-unit">件</span>
+          </div>
+          <p class="field-help">AIが最終レポート全体から選出する目標件数です。</p>
+        </div>
+
+        <!-- Min Length Filter -->
+        <div class="field-group">
+          <label for="setting-min-chars" class="field-label">最低文字数フィルター</label>
+          <div class="input-with-unit">
+            <input type="number" id="setting-min-chars" class="input-control" min="0" max="10000" step="10" value="400" />
+            <span class="input-unit">文字未満を除外</span>
+          </div>
+          <p class="field-help">空白・改行を除いた最終レポートの文字数で事前除外します。</p>
+        </div>
+
+        <!-- Topic / Lecturer Keyword -->
+        <div class="field-group field-span-2">
+          <label for="setting-theme-keyword" class="field-label">
+            講義テーマ・講師名キーワード
+            <span class="label-optional">任意</span>
+          </label>
+          <input type="text" id="setting-theme-keyword" class="input-control" placeholder="例：生成AIと社会変容 / 山田太郎" />
+          <p class="field-help">空欄の場合は、読み込んだレポート全体の多数決からAIがテーマ・講師名を自動特定します。</p>
+        </div>
+
+        <!-- Display Mode -->
+        <div class="field-group field-span-2">
+          <span class="field-label" id="display-mode-label">表示モード</span>
+          <div class="segmented-cards" role="radiogroup" aria-labelledby="display-mode-label">
+            <label class="mode-card">
+              <input type="radio" name="displayMode" value="reading" checked />
+              <div class="mode-card-body">
+                <div class="mode-card-title">
+                  <strong>精読用</strong>
+                  <span class="mode-tag">推奨</span>
+                </div>
+                <p>点数・順位を伏せて提出順で表示します。先入観なく内容を読み込む際に適しています。</p>
+              </div>
+            </label>
+            <label class="mode-card">
+              <input type="radio" name="displayMode" value="verification" />
+              <div class="mode-card-body">
+                <div class="mode-card-title">
+                  <strong>検証用</strong>
+                </div>
+                <p>AIの評価点数・選出枠を表示します。選出基準の妥当性や分布を確認する際に適しています。</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Deduplication Toggle -->
+        <div class="field-group field-span-2">
+          <label class="toggle-row" for="setting-dedup">
+            <span class="toggle-text">
+              <strong class="field-label-inline">同一人物の重複排除</strong>
+              <small>学籍番号または名前が同じ場合、最終レポートの文字数が長い方を1件だけ残します（同じ文字数の場合は提出日時が新しい方を採用）。</small>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="setting-dedup" checked />
+              <span class="switch-slider" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Preprocessing Preview -->
+    <section class="surface" id="preview-section" aria-labelledby="preview-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="preview-heading" class="section-title">3. 事前処理プレビュー</h2>
+          <p class="section-desc">重複排除と最低文字数フィルターを適用した結果を確認できます。行をクリックすると全文を表示します。</p>
+        </div>
+        <div class="preview-mode-badge" id="preview-mode-badge">表示モード: 精読用</div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="preview-empty" class="empty-state">
+        <p class="empty-title">まだデータが読み込まれていません</p>
+        <p class="empty-desc">上の「1. レポートデータの読み込み」から CSV / Excel ファイルを指定するか、サンプルデータを読み込んでください。</p>
+      </div>
+
+      <!-- Active Preview Content -->
+      <div id="preview-content" class="hidden">
+        <!-- Summary Metrics -->
+        <div class="metrics-row" role="region" aria-label="件数サマリー">
+          <div class="metric-item">
+            <span class="metric-label">総提出行</span>
+            <strong class="metric-value" id="metric-total">0</strong>
+            <span class="metric-sub">空行を除く</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">重複排除</span>
+            <strong class="metric-value metric-muted" id="metric-deduped">0</strong>
+            <span class="metric-sub">短い方を除外</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">文字数未満</span>
+            <strong class="metric-value metric-warn" id="metric-short">0</strong>
+            <span class="metric-sub" id="metric-short-sub">400文字未満</span>
+          </div>
+          <div class="metric-item metric-highlight">
+            <span class="metric-label">AI選出対象</span>
+            <strong class="metric-value metric-primary" id="metric-eligible">0</strong>
+            <span class="metric-sub" id="metric-eligible-sub">抽出上限 50件</span>
+          </div>
+        </div>
+
+        <!-- Filter Tabs & Search -->
+        <div class="table-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="表示対象フィルター">
+            <button type="button" class="filter-tab is-active" role="tab" aria-selected="true" data-filter="eligible">
+              対象 <span class="tab-count" id="tab-count-eligible">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="short">
+              文字数未満 <span class="tab-count" id="tab-count-short">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="duplicate">
+              重複除外 <span class="tab-count" id="tab-count-duplicate">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="all">
+              すべて <span class="tab-count" id="tab-count-all">0</span>
+            </button>
+          </div>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="table-search" class="search-input" placeholder="学籍番号・氏名・本文で検索" aria-label="テーブル検索" />
+          </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-status">状態</th>
+                <th class="col-date">提出日時</th>
+                <th class="col-id">学籍番号</th>
+                <th class="col-name">氏名</th>
+                <th class="col-chars">文字数</th>
+                <th class="col-excerpt">最終レポート冒頭</th>
+                <th class="col-flags">付帯</th>
+              </tr>
+            </thead>
+            <tbody id="preview-tbody">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+        <p id="table-foot-note" class="table-foot-note"></p>
+      </div>
+    </section>
+
+    <!-- Bottom Action Bar (Step 1 -> Step 2 Run) -->
+    <section class="action-bar" aria-label="選出実行">
+      <div class="action-bar-info">
+        <strong id="ready-summary-title">ステップ1の準備状況</strong>
+        <p id="ready-summary-desc">APIキーとレポートデータを設定すると、Gemini APIによる自動評価・選抜を実行できます。</p>
+      </div>
+      <div class="action-bar-buttons">
+        <button type="button" id="run-eval-btn" class="btn btn-primary" disabled>
+          <span id="run-eval-btn-label">AI自動選出を実行</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Section 4: AI Evaluation Progress & Results -->
+    <section class="surface hidden" id="results-section" aria-labelledby="results-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="results-heading" class="section-title">4. AI評価・選抜結果</h2>
+          <p id="results-subtitle" class="section-desc">総合上位50%と5部門（各10%）のマルチトラック選抜結果です。</p>
+        </div>
+        <div class="results-header-actions">
+          <div class="mode-switch-inline" role="group" aria-label="結果の表示モード切替">
+            <button type="button" class="mode-pill is-active" id="result-mode-reading" data-result-mode="reading">精読用</button>
+            <button type="button" class="mode-pill" id="result-mode-verification" data-result-mode="verification">検証用</button>
+          </div>
+          <div class="mode-switch-inline" role="group" aria-label="表示形式切替">
+            <button type="button" class="mode-pill is-active" id="result-view-cards" data-result-view="cards">カード</button>
+            <button type="button" class="mode-pill" id="result-view-table" data-result-view="table">テーブル</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Card -->
+      <div id="eval-progress-box" class="progress-box hidden" aria-live="polite">
+        <div class="progress-head">
+          <div class="progress-title-wrap">
+            <span class="spinner" aria-hidden="true"></span>
+            <strong id="eval-progress-label">AI評価を準備しています...</strong>
+          </div>
+          <button type="button" id="cancel-eval-btn" class="btn btn-danger-ghost btn-sm">中止</button>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="eval-progress-bar-wrap">
+          <div class="progress-fill" id="eval-progress-fill" style="width: 0%"></div>
+        </div>
+        <p class="progress-detail" id="eval-progress-detail"></p>
+      </div>
+
+      <!-- Evaluation Error Alert -->
+      <div id="eval-error-box" class="alert alert-error hidden" role="alert"></div>
+
+      <!-- Results Body -->
+      <div id="results-body" class="hidden">
+        <!-- Sticky Final Selection & Export Bar -->
+        <div class="selection-bar" role="region" aria-label="最終選定とエクスポート">
+          <div class="selection-bar-left">
+            <span class="selection-counter" id="adoption-counter" aria-live="polite">選択中：<strong>0</strong> / 10件</span>
+            <button type="button" id="clear-adoption-btn" class="btn btn-ghost btn-sm hidden">選択をクリア</button>
+          </div>
+          <div class="selection-bar-right">
+            <label class="export-scope-label" for="export-scope-select">出力対象:</label>
+            <select id="export-scope-select" class="input-select input-select-sm" aria-label="出力対象">
+              <option value="adopted">採用チェック済み</option>
+              <option value="selected">選出された全件</option>
+            </select>
+            <button type="button" id="copy-slides-btn" class="btn btn-secondary btn-sm">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span>スライド用コピー</span>
+            </button>
+            <button type="button" id="export-csv-btn" class="btn btn-primary btn-sm">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>CSV出力</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Metrics Summary -->
+        <div class="metrics-row metrics-row-4" role="region" aria-label="選抜サマリー">
+          <div class="metric-item">
+            <span class="metric-label">AI評価対象</span>
+            <strong class="metric-value" id="res-metric-evaluated">0</strong>
+            <span class="metric-sub" id="res-metric-model">-</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">合格プール</span>
+            <strong class="metric-value" id="res-metric-passed">0</strong>
+            <span class="metric-sub">ゲート基準通過</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">除外合計</span>
+            <strong class="metric-value metric-warn" id="res-metric-rejected">0</strong>
+            <span class="metric-sub" id="res-metric-rejected-sub">事前除外＋AI除外</span>
+          </div>
+          <div class="metric-item metric-highlight">
+            <span class="metric-label">最終選出</span>
+            <strong class="metric-value metric-primary" id="res-metric-selected">0</strong>
+            <span class="metric-sub" id="res-metric-selected-sub">目標 50件</span>
+          </div>
+        </div>
+
+        <!-- Excluded Breakdown Summary (Always visible as compact summary counts) -->
+        <div id="excluded-summary-strip" class="excluded-summary-strip" aria-label="除外レポートの内訳"></div>
+
+        <!-- Track Breakdown (Shown in verification mode only) -->
+        <div id="track-breakdown" class="track-breakdown hidden" aria-label="選出枠の内訳"></div>
+
+        <!-- Toolbar -->
+        <div class="table-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="結果フィルター" id="result-filter-tabs">
+            <button type="button" class="filter-tab is-active" role="tab" aria-selected="true" data-res-filter="selected">
+              最終選出 <span class="tab-count" id="res-tab-selected">0</span>
+            </button>
+            <button type="button" class="filter-tab" role="tab" aria-selected="false" data-res-filter="adopted">
+              採用チェック済 <span class="tab-count" id="res-tab-adopted">0</span>
+            </button>
+            <button type="button" class="filter-tab verification-only" role="tab" aria-selected="false" data-res-filter="reserve">
+              合格・未選出 <span class="tab-count" id="res-tab-reserve">0</span>
+            </button>
+            <button type="button" class="filter-tab verification-only" role="tab" aria-selected="false" data-res-filter="rejected">
+              除外 <span class="tab-count" id="res-tab-rejected">0</span>
+            </button>
+            <button type="button" class="filter-tab verification-only" role="tab" aria-selected="false" data-res-filter="all">
+              すべて <span class="tab-count" id="res-tab-all">0</span>
+            </button>
+          </div>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="result-search" class="search-input" placeholder="学籍番号・氏名・本文で検索" aria-label="結果テーブル検索" />
+          </div>
+        </div>
+
+        <!-- Card List View (Side-by-side Final vs Draft) -->
+        <div id="results-cards" class="result-cards-list"></div>
+
+        <!-- Table View -->
+        <div id="results-table-wrap" class="table-wrap hidden">
+          <table class="data-table" id="results-table">
+            <thead id="results-thead"></thead>
+            <tbody id="results-tbody"></tbody>
+          </table>
+        </div>
+        <p id="results-foot-note" class="table-foot-note"></p>
+
+        <!-- Collapsible Excluded Reports Drawer (for later review in either mode) -->
+        <details id="excluded-drawer" class="excluded-drawer hidden">
+          <summary class="excluded-drawer-summary">
+            <span class="excluded-drawer-title">除外されたレポートを確認する</span>
+            <span id="excluded-drawer-count" class="tab-count">0</span>
+          </summary>
+          <div id="excluded-drawer-body" class="excluded-drawer-body"></div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>講義レポート自動選出（静的Webアプリ / GitHub Pages・Cloudflare Pages 対応）</p>
+  </footer>
+
+  <!-- API Settings Modal -->
+  <div id="api-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="api-modal-title" class="modal-title">Gemini API 設定</h2>
+          <p class="modal-subtitle" id="api-modal-subtitle">自動選出に利用するご自身のAPIキーとモデルを設定します。</p>
+        </div>
+        <button type="button" id="close-api-modal-btn" class="icon-btn" aria-label="設定モーダルを閉じる">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="api-settings-form" class="modal-body" novalidate>
+        <div class="privacy-callout">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <div>
+            <strong>ローカル保存のみ</strong>
+            <p>APIキーはこのブラウザの <code>localStorage</code> にのみ保存され、外部サーバーには送信されません。</p>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="api-key-input" class="field-label">Gemini APIキー</label>
+          <div class="input-with-action">
+            <input type="password" id="api-key-input" class="input-control mono" placeholder="AIza..." autocomplete="off" spellcheck="false" />
+            <button type="button" id="toggle-key-visibility-btn" class="btn-inline-icon" aria-label="APIキーを表示" aria-pressed="false">
+              <svg id="eye-icon-show" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="eye-icon-hide" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+          <p class="field-help">
+            キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> から取得できます。
+          </p>
+        </div>
+
+        <div class="field-group">
+          <label for="model-name-input" class="field-label">
+            使用するGeminiモデル
+            <span class="label-optional">空欄で自動選択</span>
+          </label>
+          <input type="text" id="model-name-input" class="input-control mono" value="" placeholder="自動選択（原則 gemini-3.8-flash）" autocomplete="off" spellcheck="false" />
+          <p class="field-help">通常は空欄のままにしてください。原則 <code>gemini-3.8-flash</code> を使用し、それより後にリリースされた適切な Gemini モデルが利用可能な場合は自動でそちらを選択します（固定したい場合のみ手入力してください）。</p>
+        </div>
+
+        <div id="api-modal-feedback" class="alert hidden" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="delete-api-key-btn" class="btn btn-danger-ghost hidden">キーを削除</button>
+          <div class="modal-footer-right">
+            <button type="button" id="skip-api-modal-btn" class="btn btn-ghost">あとで設定</button>
+            <button type="submit" class="btn btn-primary">保存する</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Report Detail Modal -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-dialog modal-dialog-lg">
+      <div class="modal-header">
+        <div>
+          <div class="detail-header-meta">
+            <span id="detail-status-badge" class="badge">対象</span>
+            <span id="detail-row-index" class="detail-row-num">行 #1</span>
+          </div>
+          <h2 id="detail-modal-title" class="modal-title">レポート詳細</h2>
+          <p id="detail-modal-subtitle" class="modal-subtitle">-</p>
+        </div>
+        <button type="button" id="close-detail-modal-btn" class="icon-btn" aria-label="詳細を閉じる">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body detail-body">
+        <div id="detail-reason-box" class="alert alert-warning hidden"></div>
+
+        <!-- AI Evaluation Scores (Verification mode only) -->
+        <div id="detail-eval-section" class="detail-eval-box hidden">
+          <div class="detail-eval-head">
+            <h3>AI評価スコア（35.0点満点）</h3>
+            <strong id="detail-eval-total" class="detail-eval-total">0.0 / 35.0</strong>
+          </div>
+          <div id="detail-score-bars" class="score-bars-grid"></div>
+        </div>
+
+        <!-- Comparison: Final Report vs Draft (Side-by-side) -->
+        <div class="compare-grid">
+          <div class="detail-section">
+            <div class="detail-section-head">
+              <h3>最終レポート</h3>
+              <span id="detail-final-chars" class="char-pill">0文字</span>
+            </div>
+            <div id="detail-final-text" class="detail-text-box"></div>
+          </div>
+
+          <div id="detail-draft-section" class="detail-section">
+            <div class="detail-section-head">
+              <h3>下書き（AI使用前）</h3>
+              <span id="detail-draft-chars" class="char-pill">0文字</span>
+            </div>
+            <div id="detail-draft-text" class="detail-text-box detail-text-muted"></div>
+          </div>
+        </div>
+
+        <div id="detail-question-section" class="detail-section hidden">
+          <div class="detail-section-head">
+            <h3>質問</h3>
+          </div>
+          <div id="detail-question-text" class="detail-text-box detail-text-subtle"></div>
+        </div>
+
+        <div id="detail-adopt-footer" class="detail-adopt-footer hidden">
+          <label class="adopt-checkbox-label">
+            <input type="checkbox" id="detail-adopt-checkbox" />
+            <span>このレポートを最終候補として採用する</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
