@@ -1,0 +1,3428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="ブラウザだけで完結するBYOK方式の読書アシスタント。主観と外部意見を厳格に分離した読書メモ生成、検索、次に読む本リスト管理、バックアップに対応。" />
+  <title>読書アシスタント</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23275343'/%3E%3Cpath d='M9 23.5A2 2 0 0 1 11 21.5h12v-13H11A2 2 0 0 0 9 10.5v13z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f6f3ed;
+      --bg-elevated: #fffefb;
+      --bg-subtle: #eeeae1;
+      --bg-hover: #e7e2d6;
+      --border: #ddd6c9;
+      --border-strong: #c8bfb0;
+      --text: #1f2421;
+      --text-secondary: #565d58;
+      --text-muted: #767d77;
+      --primary: #275343;
+      --primary-hover: #1e4235;
+      --primary-soft: #e6efeb;
+      --accent: #9a5f32;
+      --accent-soft: #f5ebe2;
+      --danger: #a13535;
+      --danger-hover: #872929;
+      --danger-soft: #f9e8e8;
+      --success: #2a6a4b;
+      --success-soft: #e6f3ec;
+      --warning: #8f5f16;
+      --warning-soft: #faf1df;
+      --shadow-sm: 0 1px 2px rgba(31, 36, 33, 0.05);
+      --shadow-md: 0 6px 20px rgba(31, 36, 33, 0.07);
+      --shadow-lg: 0 18px 44px rgba(31, 36, 33, 0.14);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+      --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --nav-height: 60px;
+      --header-height: 62px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151816;
+        --bg-elevated: #1c201d;
+        --bg-subtle: #242926;
+        --bg-hover: #2d332f;
+        --border: #303733;
+        --border-strong: #414a44;
+        --text: #eceae4;
+        --text-secondary: #b2b8b3;
+        --text-muted: #848c86;
+        --primary: #5aa386;
+        --primary-hover: #6cb397;
+        --primary-soft: rgba(90, 163, 134, 0.16);
+        --accent: #d39662;
+        --accent-soft: rgba(211, 150, 98, 0.15);
+        --danger: #e06c6c;
+        --danger-hover: #eb8181;
+        --danger-soft: rgba(224, 108, 108, 0.15);
+        --success: #64be90;
+        --success-soft: rgba(100, 190, 144, 0.14);
+        --warning: #dfb25e;
+        --warning-soft: rgba(223, 178, 94, 0.14);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.3);
+        --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    h1, h2, h3, h4 {
+      margin: 0;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--primary-hover);
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.58;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ====== Onboarding Screen ====== */
+    .onboarding-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .onboarding-card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 26px 28px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-serif);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .onboarding-title {
+      font-family: var(--font-serif);
+      font-size: 1.6rem;
+      margin-bottom: 10px;
+    }
+
+    .onboarding-lead {
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+      margin-bottom: 24px;
+    }
+
+    .steps-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      margin-bottom: 24px;
+    }
+
+    .steps-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      letter-spacing: 0.04em;
+    }
+
+    .steps-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .steps-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 0.92rem;
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .external-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 14px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .external-link-btn:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+
+    .security-note {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.83rem;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    /* ====== App Shell ====== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: var(--header-height);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .header-brand .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+    }
+
+    .desktop-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover {
+      background: var(--bg-subtle);
+      color: var(--text);
+    }
+
+    .nav-tab.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+
+    .nav-badge {
+      font-size: 0.75rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 700;
+      min-width: 22px;
+      text-align: center;
+    }
+
+    .nav-tab.active .nav-badge {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .model-pill {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .app-main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+
+    .mobile-nav {
+      display: none;
+    }
+
+    /* ====== Common Components ====== */
+    .panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .panel-pad {
+      padding: 24px;
+    }
+
+    .page-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .page-heading h1 {
+      font-family: var(--font-serif);
+      font-size: 1.45rem;
+    }
+
+    .page-heading p {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+
+    .field-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .field-label {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .required-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .optional-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .field-hint {
+      font-size: 0.81rem;
+      color: var(--text-muted);
+    }
+
+    .input, .textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+
+    .input:focus, .textarea:focus {
+      outline: none;
+      background: var(--bg-elevated);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    .textarea {
+      min-height: 150px;
+      resize: vertical;
+      line-height: 1.65;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 0.83rem;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+      color: var(--danger);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-danger-solid {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-danger-solid:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 10px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-subtle);
+      color: var(--text);
+    }
+
+    .alert {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      border: 1px solid transparent;
+      margin-bottom: 16px;
+    }
+
+    .alert-error {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+    }
+
+    .alert-success {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 28%, transparent);
+    }
+
+    .alert-warning {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 28%, transparent);
+    }
+
+    .alert-info {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ====== Create View ====== */
+    .create-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      padding: 18px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .dropzone-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 6px;
+    }
+
+    .dropzone-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .thumb-item {
+      position: relative;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      aspect-ratio: 4 / 3;
+    }
+
+    .thumb-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb-meta {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(15, 18, 16, 0.72);
+      color: #fff;
+      font-size: 0.7rem;
+      padding: 2px 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .thumb-remove {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(20, 20, 20, 0.78);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .thumb-remove:hover {
+      background: var(--danger);
+    }
+
+    .side-guide-list {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+    }
+
+    .side-guide-list li {
+      padding-left: 12px;
+      border-left: 2px solid var(--border-strong);
+    }
+
+    .side-guide-list strong {
+      color: var(--text);
+    }
+
+    .status-timeline {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .status-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-step.done {
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    .status-step.active {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* ====== Master-Detail Layout ====== */
+    .split-layout {
+      display: grid;
+      grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .list-pane {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 150px);
+      min-height: 400px;
+    }
+
+    .list-toolbar {
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elevated);
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-wrap svg {
+      position: absolute;
+      left: 10px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      padding-left: 34px;
+    }
+
+    .list-count {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .items-scroll {
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .list-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: background 0.12s ease;
+    }
+
+    .list-item:last-child {
+      border-bottom: none;
+    }
+
+    .list-item:hover {
+      background: var(--bg-subtle);
+    }
+
+    .list-item.selected {
+      background: var(--primary-soft);
+      box-shadow: inset 3px 0 0 var(--primary);
+    }
+
+    .list-item-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .list-item-snippet {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .list-item-meta {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .chip-auto {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .chip-manual {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* ====== Detail Pane ====== */
+    .detail-pane {
+      min-height: 400px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .detail-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .detail-back-row {
+      display: none;
+    }
+
+    .detail-title {
+      font-family: var(--font-serif);
+      font-size: 1.38rem;
+      word-break: break-word;
+    }
+
+    .detail-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .detail-body {
+      padding: 22px 24px 28px;
+      word-break: break-word;
+    }
+
+    .memo-rendered {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .memo-section-heading {
+      font-family: var(--font-serif);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--primary);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-top: 8px;
+    }
+
+    .memo-section-heading:first-child {
+      margin-top: 0;
+    }
+
+    .memo-bracket-label {
+      display: inline-block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      color: var(--text);
+      margin-top: 4px;
+    }
+
+    .memo-bracket-label.user {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .memo-bracket-label.external {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .memo-para {
+      font-size: 0.94rem;
+      line-height: 1.78;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .memo-user-input-box {
+      margin-top: 22px;
+      padding: 16px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .memo-user-input-box h3 {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .empty-state {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 280px;
+    }
+
+    .empty-state-title {
+      font-weight: 700;
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+    }
+
+    .empty-state-sub {
+      font-size: 0.85rem;
+      max-width: 340px;
+    }
+
+    /* ====== Reading List Add Card ====== */
+    .add-book-bar {
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+
+    .book-detail-block {
+      margin-bottom: 18px;
+    }
+
+    .book-detail-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    .book-detail-text {
+      font-size: 0.95rem;
+      line-height: 1.75;
+      white-space: pre-wrap;
+    }
+
+    /* ====== Settings View ====== */
+    .settings-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 760px;
+    }
+
+    .setting-card {
+      padding: 22px 24px;
+    }
+
+    .setting-card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 6px;
+    }
+
+    .setting-desc {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .key-display {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      word-break: break-all;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+
+    .stat-val {
+      font-size: 1.3rem;
+      font-weight: 700;
+      font-family: var(--font-serif);
+      color: var(--text);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      cursor: pointer;
+    }
+
+    .checkbox-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+    }
+
+    .danger-card {
+      border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+    }
+
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* ====== Modal & Toast ====== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 18, 16, 0.54);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      padding: 24px;
+    }
+
+    .modal-title {
+      font-size: 1.08rem;
+      margin-bottom: 10px;
+    }
+
+    .modal-message {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toast-region {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(380px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--text);
+      color: var(--bg-elevated);
+      padding: 11px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      animation: toastIn 0.2s ease;
+    }
+
+    .toast.success {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .toast.error {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ====== Responsive ====== */
+    @media (max-width: 900px) {
+      .create-layout {
+        grid-template-columns: 1fr;
+      }
+      .split-layout {
+        grid-template-columns: 1fr;
+      }
+      .list-pane {
+        max-height: none;
+        min-height: 240px;
+      }
+      .split-layout[data-mobile-detail="true"] .list-pane {
+        display: none;
+      }
+      .split-layout[data-mobile-detail="false"] .detail-pane {
+        display: none;
+      }
+      .detail-back-row {
+        display: block;
+      }
+      .model-pill {
+        display: none;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .desktop-nav {
+        display: none;
+      }
+      .app-main {
+        padding: 18px 14px calc(var(--nav-height) + 28px);
+      }
+      .header-inner {
+        padding: 0 14px;
+      }
+      .onboarding-card {
+        padding: 26px 20px;
+      }
+      .panel-pad, .setting-card {
+        padding: 18px 16px;
+      }
+      .detail-header, .detail-body {
+        padding: 16px;
+      }
+      .field-row {
+        flex-direction: column;
+      }
+      .stats-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .stat-box {
+        padding: 10px;
+      }
+      .mobile-nav {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: var(--nav-height);
+        z-index: 50;
+        background: var(--bg-elevated);
+        border-top: 1px solid var(--border);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .mobile-nav .nav-tab {
+        flex-direction: column;
+        justify-content: center;
+        gap: 3px;
+        border-radius: 0;
+        border: none;
+        padding: 6px 4px;
+        font-size: 0.72rem;
+      }
+      .mobile-nav .nav-tab.active {
+        background: transparent;
+        color: var(--primary);
+        border-top: 2px solid var(--primary);
+      }
+      .toast-region {
+        bottom: calc(var(--nav-height) + 12px);
+        right: 16px;
+        left: 16px;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ================= Onboarding View (Shown ONLY when API key is unset) ================= -->
+  <section id="onboarding-view" class="onboarding-wrap hidden" aria-label="初期設定">
+    <div class="onboarding-card">
+      <div class="brand-mark">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </span>
+        <span class="brand-name">読書アシスタント</span>
+      </div>
+
+      <h1 class="onboarding-title">Gemini APIキーを設定してください</h1>
+      <p class="onboarding-lead">
+        このアプリはサーバーを使わず、あなたのブラウザ内だけで完結します。ご自身の Gemini APIキー（モデル: <code>gemini-2.5-flash</code>）を入力すると利用を開始できます。
+      </p>
+
+      <div class="steps-box">
+        <div class="steps-title">APIキー取得の3ステップ</div>
+        <ol class="steps-list">
+          <li>
+            <span class="step-num">1</span>
+            <span>下のリンクから <strong>Google AI Studio</strong> を開き、Googleアカウントでログインします。</span>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <span><strong>「APIキーを作成」（Create API key）</strong> ボタンを押してキーを発行します。</span>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <span>発行されたキーをコピーし、下の入力欄に貼り付けて「有効性を確認してはじめる」を押します。</span>
+          </li>
+        </ol>
+        <a
+          class="external-link-btn"
+          href="https://aistudio.google.com/app/apikey"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google AI Studio を開く
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg>
+        </a>
+      </div>
+
+      <div id="onboarding-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="onboarding-form" autocomplete="off">
+        <div class="field">
+          <label class="field-label" for="onboarding-api-key">
+            Gemini APIキー
+            <span class="required-tag">必須</span>
+          </label>
+          <input
+            id="onboarding-api-key"
+            type="password"
+            class="input"
+            placeholder="AIza..."
+            spellcheck="false"
+            autocomplete="off"
+            required
+          />
+          <span class="field-hint">保存時に軽量なテスト送信を行い、キーが有効か確認します。</span>
+        </div>
+
+        <button id="onboarding-submit-btn" type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;">
+          有効性を確認してはじめる
+        </button>
+      </form>
+
+      <div class="security-note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:2px;" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>APIキーや読書メモはこのブラウザ内（localStorage）にのみ保存され、Google Gemini API 以外の外部サーバーへは送信されません。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Main Application Shell ================= -->
+  <div id="app-shell" class="hidden">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+          </span>
+          <span class="brand-name">読書アシスタント</span>
+        </div>
+
+        <nav class="desktop-nav" aria-label="メインメニュー">
+          <button type="button" class="nav-tab active" data-tab="create">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+            メモ作成
+          </button>
+          <button type="button" class="nav-tab" data-tab="memos">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            メモ一覧
+            <span id="nav-memo-count" class="nav-badge">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="books">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+            読書リスト
+            <span id="nav-book-count" class="nav-badge">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            設定
+          </button>
+        </nav>
+
+        <span class="model-pill" title="使用モデル">gemini-2.5-flash</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- ====== Tab 1: メモ作成 ====== -->
+      <section id="tab-create" class="tab-panel" aria-labelledby="heading-create">
+        <div class="page-heading">
+          <div>
+            <h1 id="heading-create">読書メモを作成</h1>
+            <p>あなたの主観と研究家視点のフィードバックを厳格に分離したプレーンテキストの読書メモを生成します。</p>
+          </div>
+        </div>
+
+        <div class="create-layout">
+          <div class="panel panel-pad">
+            <div id="create-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="create-success" class="alert alert-success hidden" role="status"></div>
+
+            <form id="create-memo-form">
+              <div class="field">
+                <label class="field-label" for="memo-title-input">
+                  書籍タイトル
+                  <span class="required-tag">必須</span>
+                </label>
+                <input
+                  id="memo-title-input"
+                  type="text"
+                  class="input"
+                  placeholder="例：思考の整理学"
+                  maxlength="200"
+                  required
+                />
+                <span class="field-hint">読了時に「読書リスト」に同じタイトルがあれば自動削除されます。</span>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="memo-notes-input">
+                  感想・気づき・疑問
+                  <span class="optional-tag">推奨</span>
+                </label>
+                <textarea
+                  id="memo-notes-input"
+                  class="textarea"
+                  placeholder="自分の言葉でまとめた要約、印象に残ったこと、疑問に思った点などを自由に書いてください。"
+                ></textarea>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="memo-images-input">
+                  画像添付（ページ写真・メモ写真など）
+                  <span class="optional-tag">複数可・自動圧縮</span>
+                </label>
+                <div id="image-dropzone" class="dropzone" tabindex="0" role="button" aria-label="画像を選択またはドロップ">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted);" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <div class="dropzone-title">クリックして画像を選択、またはドロップ</div>
+                  <div class="dropzone-sub">モバイル通信節約のため、送信前にブラウザ内でリサイズ・JPEG圧縮します（最大6枚・長辺1280px）</div>
+                </div>
+                <input id="memo-images-input" type="file" accept="image/*" multiple class="sr-only" />
+                <div id="image-preview-grid" class="thumb-grid hidden"></div>
+              </div>
+
+              <div class="button-group" style="margin-top: 8px;">
+                <button id="generate-memo-btn" type="submit" class="btn btn-primary" style="min-width: 210px;">
+                  読書メモを生成して保存
+                </button>
+                <button id="clear-create-btn" type="button" class="btn btn-secondary">
+                  入力をクリア
+                </button>
+              </div>
+
+              <div id="create-progress" class="status-timeline hidden" aria-live="polite"></div>
+            </form>
+          </div>
+
+          <aside class="panel panel-pad">
+            <h2 style="font-size: 1.02rem; font-family: var(--font-serif);">出力される5項目</h2>
+            <p class="field-hint" style="margin-top: 4px;">
+              一般論や装飾記号（<code>**</code>・<code>##</code> 等）を排したプレーンテキストで生成されます。
+            </p>
+            <ul class="side-guide-list">
+              <li><strong>1. 要約</strong><br />【ユーザーの要約】と【書籍の要約】を分離して記載します。</li>
+              <li><strong>2. 感想・気づき・問い</strong><br />【ユーザーの感想】と【研究家からのフィードバック】を区別します。</li>
+              <li><strong>3. 気づいた点</strong><br />【書籍の重要ポイント】と【研究家からのフィードバック】を区別します。</li>
+              <li><strong>4. わからなかった点</strong><br />【ユーザーの疑問点】と【研究家としての解説】を記載します。</li>
+              <li><strong>5. 具体的な学習提案</strong><br />次に取るべき具体的な行動・調べるテーマを提案します。</li>
+            </ul>
+            <div class="alert alert-info" style="margin-top: 18px; margin-bottom: 0;">
+              <span>読了メモ保存時に読書リストから一致するタイトルを削除し、残りが <strong>5冊以下</strong> の場合は自動で <strong>3冊補充</strong> します。</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ====== Tab 2: メモ一覧 ====== -->
+      <section id="tab-memos" class="tab-panel hidden" aria-labelledby="heading-memos">
+        <div class="page-heading">
+          <div>
+            <h1 id="heading-memos">メモ一覧</h1>
+            <p>保存した読書メモを新しい順に表示します。タイトル検索・Markdownコピー・.mdダウンロードに対応。</p>
+          </div>
+        </div>
+
+        <div id="memos-split" class="split-layout" data-mobile-detail="false">
+          <div class="panel list-pane">
+            <div class="list-toolbar">
+              <div class="search-wrap">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input
+                  id="memo-search-input"
+                  type="search"
+                  class="input search-input"
+                  placeholder="タイトルで検索..."
+                  aria-label="読書メモをタイトルで検索"
+                />
+              </div>
+              <div class="list-count">
+                <span id="memo-list-count-text">0件</span>
+                <span id="memo-search-status"></span>
+              </div>
+            </div>
+            <div id="memo-list-container" class="items-scroll" role="listbox" aria-label="読書メモ一覧"></div>
+          </div>
+
+          <div id="memo-detail-container" class="panel detail-pane"></div>
+        </div>
+      </section>
+
+      <!-- ====== Tab 3: 読書リスト ====== -->
+      <section id="tab-books" class="tab-panel hidden" aria-labelledby="heading-books">
+        <div class="page-heading">
+          <div>
+            <h1 id="heading-books">次に読む本リスト</h1>
+            <p>気になる本を追加すると、AIがあらすじとおすすめ理由を取得して登録します。</p>
+          </div>
+          <button id="replenish-books-btn" type="button" class="btn btn-secondary btn-sm">
+            AIで3冊補充する
+          </button>
+        </div>
+
+        <div class="panel add-book-bar">
+          <div id="book-error" class="alert alert-error hidden" role="alert"></div>
+          <form id="add-book-form">
+            <label class="field-label" for="book-title-input" style="margin-bottom: 6px;">
+              次に読む本を追加
+            </label>
+            <div class="field-row">
+              <input
+                id="book-title-input"
+                type="text"
+                class="input"
+                placeholder="書籍タイトルを入力（例：イシューからはじめよ）"
+                maxlength="200"
+                required
+              />
+              <button id="add-book-btn" type="submit" class="btn btn-primary">
+                AIで情報取得して追加
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="books-split" class="split-layout" data-mobile-detail="false">
+          <div class="panel list-pane">
+            <div class="list-toolbar">
+              <div class="list-count" style="margin-top: 0;">
+                <span id="book-list-count-text">0冊</span>
+                <span class="field-hint">5冊以下で読了時に自動補充</span>
+              </div>
+            </div>
+            <div id="book-list-container" class="items-scroll" role="listbox" aria-label="読書リスト一覧"></div>
+          </div>
+
+          <div id="book-detail-container" class="panel detail-pane"></div>
+        </div>
+      </section>
+
+      <!-- ====== Tab 4: 設定 ====== -->
+      <section id="tab-settings" class="tab-panel hidden" aria-labelledby="heading-settings">
+        <div class="page-heading">
+          <div>
+            <h1 id="heading-settings">設定・データ管理</h1>
+            <p>APIキーの管理や、端末変更・キャッシュ削除に備えたバックアップ／復元を行います。</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="panel setting-card">
+            <h2>Gemini APIキー</h2>
+            <p class="setting-desc">
+              使用モデル: <code>gemini-2.5-flash</code>。変更時も軽量テスト送信で有効性を確認してから更新します。
+            </p>
+            <div class="key-display">
+              <span id="masked-api-key">未設定</span>
+              <span class="chip chip-manual">有効確認済み</span>
+            </div>
+            <div id="settings-key-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="settings-key-success" class="alert alert-success hidden" role="status"></div>
+            <form id="update-key-form" autocomplete="off">
+              <div class="field-row">
+                <input
+                  id="settings-api-key-input"
+                  type="password"
+                  class="input"
+                  placeholder="新しいAPIキーを入力..."
+                  spellcheck="false"
+                  autocomplete="off"
+                />
+                <button id="update-key-btn" type="submit" class="btn btn-primary">
+                  確認して更新
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel setting-card">
+            <h2>バックアップ / 復元（JSON）</h2>
+            <p class="setting-desc">
+              このブラウザに保存されているデータを JSON ファイルとしてエクスポート・インポートできます。
+            </p>
+
+            <div class="stats-row">
+              <div class="stat-box">
+                <div id="stat-memo-count" class="stat-val">0</div>
+                <div class="stat-label">読書メモ</div>
+              </div>
+              <div class="stat-box">
+                <div id="stat-book-count" class="stat-val">0</div>
+                <div class="stat-label">次に読む本</div>
+              </div>
+              <div class="stat-box">
+                <div id="stat-storage-size" class="stat-val">0 KB</div>
+                <div class="stat-label">保存サイズ</div>
+              </div>
+            </div>
+
+            <label class="checkbox-row">
+              <input id="export-include-key" type="checkbox" checked />
+              <span>エクスポートするJSONにAPIキーを含める（共有時はチェックを外してください）</span>
+            </label>
+
+            <div class="button-group">
+              <button id="export-data-btn" type="button" class="btn btn-primary">
+                全データをエクスポート（JSON）
+              </button>
+              <button id="import-data-btn" type="button" class="btn btn-secondary">
+                JSONからインポート（復元）
+              </button>
+              <input id="import-file-input" type="file" accept=".json,application/json" class="sr-only" />
+            </div>
+
+            <div id="settings-data-message" class="alert alert-info hidden" style="margin-top: 14px; margin-bottom: 0;" role="status"></div>
+          </div>
+
+          <div class="panel setting-card danger-card">
+            <h2 style="color: var(--danger);">全データ消去</h2>
+            <p class="setting-desc">
+              APIキー・読書メモ・次に読む本リストをすべてこのブラウザから削除します。この操作は元に戻せません。削除後は初期設定画面に戻ります。
+            </p>
+            <button id="wipe-data-btn" type="button" class="btn btn-danger">
+              全データを消去する
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-nav" aria-label="モバイルメニュー">
+      <button type="button" class="nav-tab active" data-tab="create">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        作成
+      </button>
+      <button type="button" class="nav-tab" data-tab="memos">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+        </svg>
+        メモ
+      </button>
+      <button type="button" class="nav-tab" data-tab="books">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+        </svg>
+        リスト
+      </button>
+      <button type="button" class="nav-tab" data-tab="settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        設定
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= Modal Dialog ================= -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <h2 id="modal-title" class="modal-title"></h2>
+      <p id="modal-message" class="modal-message"></p>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- ================= Toast Region ================= -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =====================================================================
+         Constants & Storage Keys
+      ===================================================================== */
+      const GEMINI_MODEL = "gemini-2.5-flash";
+      const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+
+      const STORAGE_KEYS = {
+        apiKey: "reading_assistant_v1_api_key",
+        memos: "reading_assistant_v1_memos",
+        books: "reading_assistant_v1_books"
+      };
+
+      const MAX_IMAGES = 6;
+      const IMAGE_MAX_DIMENSION = 1280;
+      const IMAGE_JPEG_QUALITY = 0.78;
+      const AUTO_REPLENISH_THRESHOLD = 5;
+      const AUTO_REPLENISH_COUNT = 3;
+
+      /* =====================================================================
+         Application State
+      ===================================================================== */
+      const state = {
+        apiKey: "",
+        memos: [],
+        books: [],
+        activeTab: "create",
+        selectedMemoId: null,
+        selectedBookId: null,
+        memoSearchQuery: "",
+        pendingImages: [] // { id, name, mimeType, base64, dataUrl, sizeKB }
+      };
+
+      /* =====================================================================
+         Security & Utility Helpers
+      ===================================================================== */
+      function generateId(prefix) {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+          return `${prefix}_${window.crypto.randomUUID()}`;
+        }
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+
+      function normalizeTitle(title) {
+        if (typeof title !== "string") return "";
+        return title
+          .normalize("NFKC")
+          .replace(/[\s\u3000]+/g, "")
+          .replace(/[「」『』()（）\[\]【】・:：\-ー―]/g, "")
+          .toLowerCase()
+          .trim();
+      }
+
+      function formatDateTime(isoString) {
+        if (!isoString) return "";
+        const d = new Date(isoString);
+        if (Number.isNaN(d.getTime())) return isoString;
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        return `${y}/${m}/${day} ${hh}:${mm}`;
+      }
+
+      function formatDateForFile(isoString) {
+        const d = isoString ? new Date(isoString) : new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}${m}${day}`;
+      }
+
+      function sanitizeFilename(name) {
+        const cleaned = String(name || "memo")
+          .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+          .replace(/\s+/g, "_")
+          .slice(0, 60)
+          .trim();
+        return cleaned || "memo";
+      }
+
+      function maskApiKey(key) {
+        if (!key) return "未設定";
+        if (key.length <= 10) return "••••••••";
+        return `${key.slice(0, 6)}${"•".repeat(Math.min(18, key.length - 10))}${key.slice(-4)}`;
+      }
+
+      function stripMarkdownArtifacts(text) {
+        if (typeof text !== "string") return "";
+        return text
+          .replace(/\r\n/g, "\n")
+          .replace(/^#{1,6}\s*/gm, "")
+          .replace(/\*\*([^*]+)\*\*/g, "$1")
+          .replace(/__([^_]+)__/g, "$1")
+          .replace(/`([^`]+)`/g, "$1")
+          .replace(/^\s*>\s?/gm, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      }
+
+      function showElement(el, show) {
+        if (!el) return;
+        el.classList.toggle("hidden", !show);
+      }
+
+      function setBanner(el, message) {
+        if (!el) return;
+        if (!message) {
+          el.textContent = "";
+          showElement(el, false);
+          return;
+        }
+        el.textContent = message;
+        showElement(el, true);
+      }
+
+      function showToast(message, variant = "default") {
+        const region = document.getElementById("toast-region");
+        const toast = document.createElement("div");
+        toast.className = `toast ${variant}`;
+        toast.textContent = message;
+        region.appendChild(toast);
+        window.setTimeout(() => {
+          toast.style.opacity = "0";
+          toast.style.transition = "opacity 0.25s ease";
+          window.setTimeout(() => toast.remove(), 260);
+        }, 3200);
+      }
+
+      function openConfirmModal({ title, message, buttons }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById("confirm-modal");
+          const titleEl = document.getElementById("modal-title");
+          const msgEl = document.getElementById("modal-message");
+          const actionsEl = document.getElementById("modal-actions");
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          actionsEl.replaceChildren();
+
+          const close = (value) => {
+            showElement(modal, false);
+            modal.removeEventListener("click", onBackdropClick);
+            document.removeEventListener("keydown", onEsc);
+            resolve(value);
+          };
+
+          const onBackdropClick = (e) => {
+            if (e.target === modal) close(null);
+          };
+
+          const onEsc = (e) => {
+            if (e.key === "Escape") close(null);
+          };
+
+          buttons.forEach((btnDef) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `btn ${btnDef.className || "btn-secondary"}`;
+            btn.textContent = btnDef.label;
+            btn.addEventListener("click", () => close(btnDef.value));
+            actionsEl.appendChild(btn);
+          });
+
+          modal.addEventListener("click", onBackdropClick);
+          document.addEventListener("keydown", onEsc);
+          showElement(modal, true);
+        });
+      }
+
+      /* =====================================================================
+         Storage Persistence (localStorage)
+      ===================================================================== */
+      function loadArray(key) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function loadState() {
+        state.apiKey = (localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
+        state.memos = loadArray(STORAGE_KEYS.memos)
+          .filter((m) => m && typeof m.id === "string" && typeof m.title === "string")
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        state.books = loadArray(STORAGE_KEYS.books)
+          .filter((b) => b && typeof b.id === "string" && typeof b.title === "string")
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      }
+
+      function saveApiKey(key) {
+        state.apiKey = key.trim();
+        localStorage.setItem(STORAGE_KEYS.apiKey, state.apiKey);
+      }
+
+      function saveMemos() {
+        localStorage.setItem(STORAGE_KEYS.memos, JSON.stringify(state.memos));
+      }
+
+      function saveBooks() {
+        localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(state.books));
+      }
+
+      function estimateStorageBytes() {
+        let total = 0;
+        Object.values(STORAGE_KEYS).forEach((k) => {
+          const v = localStorage.getItem(k);
+          if (v) total += new Blob([k + v]).size;
+        });
+        return total;
+      }
+
+      function clearAllStorage() {
+        Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+        state.apiKey = "";
+        state.memos = [];
+        state.books = [];
+        state.selectedMemoId = null;
+        state.selectedBookId = null;
+        state.memoSearchQuery = "";
+        state.pendingImages = [];
+      }
+
+      /* =====================================================================
+         Gemini API Client (BYOK, gemini-2.5-flash)
+      ===================================================================== */
+      async function callGemini({ apiKey, contents, systemInstruction, generationConfig }) {
+        const key = (apiKey || state.apiKey || "").trim();
+        if (!key) {
+          throw new Error("APIキーが設定されていません。");
+        }
+
+        const payload = { contents };
+        if (systemInstruction) {
+          payload.systemInstruction = {
+            parts: [{ text: systemInstruction }]
+          };
+        }
+        if (generationConfig) {
+          payload.generationConfig = generationConfig;
+        }
+
+        let response;
+        try {
+          response = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(key)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } catch {
+          throw new Error("ネットワークエラーが発生しました。接続状態を確認してください。");
+        }
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
+
+        if (!response.ok) {
+          const apiMessage = data?.error?.message || "";
+          if (response.status === 400 || response.status === 401 || response.status === 403) {
+            throw new Error(`APIキーが無効か権限が不足しています（HTTP ${response.status}）。Google AI Studioでキーを確認してください。${apiMessage ? "\n詳細: " + apiMessage : ""}`);
+          }
+          if (response.status === 429) {
+            throw new Error("APIのリクエスト上限に達しました（HTTP 429）。少し時間を置いてから再試行してください。");
+          }
+          throw new Error(`Gemini APIエラー（HTTP ${response.status}）${apiMessage ? ": " + apiMessage : ""}`);
+        }
+
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts.map((p) => p.text || "").join("").trim();
+        if (!text) {
+          const blockReason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason;
+          throw new Error(`AIからの応答を取得できませんでした${blockReason ? `（理由: ${blockReason}）` : ""}。入力内容を見直してください。`);
+        }
+        return text;
+      }
+
+      async function verifyApiKey(key) {
+        const cleaned = key.trim();
+        if (!cleaned) {
+          throw new Error("APIキーを入力してください。");
+        }
+        if (/\s/.test(cleaned)) {
+          throw new Error("APIキーに空白や改行が含まれています。正しく貼り付けてください。");
+        }
+        await callGemini({
+          apiKey: cleaned,
+          contents: [{ role: "user", parts: [{ text: "ok" }] }],
+          generationConfig: {
+            maxOutputTokens: 8,
+            temperature: 0
+          }
+        });
+      }
+
+      async function generateReadingMemo(title, userNotes, images) {
+        const systemInstruction = [
+          "あなたは読書メモを構造化する研究家アシスタントです。",
+          "最重要ルール：ユーザーの主観と外部・研究家の視点を厳格に分離し、一般論や過度な評価表現（「素晴らしい」「名著」「必読」「〜と言われている」等）を使わないでください。",
+          "出力は完全なプレーンテキストとし、Markdown装飾（**, __, ##, ###, *, `, > など）を一切使用しないでください。",
+          "以下の5項目・ラベル表記を正確に守って出力してください：",
+          "1. 要約",
+          "【ユーザーの要約】",
+          "（ユーザーが記述した要約やメモの内容のみを整理して記述。未入力の場合は「ユーザーからの要約入力なし。」と記述）",
+          "【書籍の要約】",
+          "（書籍タイトルおよび添付画像から確認できる客観的な構成・主張の要約を記述。確認できない部分は推測せずその旨を明記）",
+          "2. 感想・気づき・問い",
+          "【ユーザーの感想】",
+          "（ユーザーの感想・気づき・問題意識をそのまま尊重して抽出）",
+          "【研究家からのフィードバック】",
+          "（ユーザーの感想に対する分析的・客観的な視点や検証すべき論点を記述）",
+          "3. 気づいた点",
+          "【書籍の重要ポイント】",
+          "（書籍の核となる概念・論点・構造を簡潔に整理）",
+          "【研究家からのフィードバック】",
+          "（その重要ポイントの適用範囲・限界・関連概念との接続を客観的に記述）",
+          "4. わからなかった点",
+          "【ユーザーの疑問点】",
+          "（ユーザーが疑問・不明点として挙げた内容を整理。未入力の場合は「ユーザーからの疑問入力なし。」と記述）",
+          "【研究家としての解説】",
+          "（疑問点への論理的な解説。未入力の場合は読後に深掘りを検討すべき問いを2点提示）",
+          "5. 具体的な学習提案",
+          "（次に取るべき具体的な行動・検証方法・調べるべきテーマを簡潔に番号付きテキストで提示）"
+        ].join("\n");
+
+        const parts = [];
+        const userText = [
+          `書籍タイトル: ${title}`,
+          "",
+          "ユーザーの感想・気づき・疑問:",
+          userNotes ? userNotes : "（テキスト入力なし。添付画像と書籍タイトルをもとに作成してください。）"
+        ].join("\n");
+        parts.push({ text: userText });
+
+        images.forEach((img) => {
+          parts.push({
+            inlineData: {
+              mimeType: img.mimeType,
+              data: img.base64
+            }
+          });
+        });
+
+        const rawOutput = await callGemini({
+          contents: [{ role: "user", parts }],
+          systemInstruction,
+          generationConfig: {
+            temperature: 0.4,
+            maxOutputTokens: 3200
+          }
+        });
+
+        return stripMarkdownArtifacts(rawOutput);
+      }
+
+      async function fetchBookInfoByTitle(title) {
+        const prompt = [
+          `書籍タイトル「${title}」について、日本語で以下の情報をJSON形式で返してください。`,
+          "評価的な美辞麗句は避け、簡潔・客観的に記述してください。",
+          "不確実な情報がある場合は推測を控え、「確認できる範囲で」等の表現や「不明」を使ってください。"
+        ].join("\n");
+
+        const schema = {
+          type: "OBJECT",
+          properties: {
+            title: { type: "STRING" },
+            author: { type: "STRING" },
+            summary: { type: "STRING" },
+            reason: { type: "STRING" }
+          },
+          required: ["title", "author", "summary", "reason"]
+        };
+
+        const raw = await callGemini({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.3,
+            responseMimeType: "application/json",
+            responseSchema: schema
+          }
+        });
+
+        const parsed = JSON.parse(raw);
+        return {
+          title: stripMarkdownArtifacts(parsed.title || title) || title,
+          author: stripMarkdownArtifacts(parsed.author || "不明"),
+          summary: stripMarkdownArtifacts(parsed.summary || ""),
+          reason: stripMarkdownArtifacts(parsed.reason || "")
+        };
+      }
+
+      async function generateBookRecommendations({ excludeTitles, recentMemos, count }) {
+        const recentText = recentMemos
+          .slice(0, 8)
+          .map((m) => `・${m.title}`)
+          .join("\n");
+        const excludeText = excludeTitles.slice(0, 40).map((t) => `・${t}`).join("\n");
+
+        const prompt = [
+          `読者の読書傾向を踏まえて、次に読むべき実在する書籍をちょうど${count}冊、JSON配列で提案してください。`,
+          "すでに読んだ本・リストにある本と重複させないでください。",
+          "各要素には title（書籍タイトル）、author（著者名）、summary（あらすじの客観的要約）、reason（おすすめ理由）を含めてください。",
+          "美辞麗句や一般論（「素晴らしい」「名著」など）を避け、日本語プレーンテキストで記述してください。",
+          "",
+          "最近の読書メモ:",
+          recentText || "（まだありません）",
+          "",
+          "除外する書籍タイトル:",
+          excludeText || "（なし）"
+        ].join("\n");
+
+        const schema = {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              title: { type: "STRING" },
+              author: { type: "STRING" },
+              summary: { type: "STRING" },
+              reason: { type: "STRING" }
+            },
+            required: ["title", "author", "summary", "reason"]
+          }
+        };
+
+        const raw = await callGemini({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.7,
+            responseMimeType: "application/json",
+            responseSchema: schema
+          }
+        });
+
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter((item) => item && typeof item.title === "string" && item.title.trim())
+          .map((item) => ({
+            title: stripMarkdownArtifacts(item.title),
+            author: stripMarkdownArtifacts(item.author || "不明"),
+            summary: stripMarkdownArtifacts(item.summary || ""),
+            reason: stripMarkdownArtifacts(item.reason || "")
+          }));
+      }
+
+      /* =====================================================================
+         Image Resize & Compression (Client-side Canvas)
+      ===================================================================== */
+      function compressImageFile(file) {
+        return new Promise((resolve, reject) => {
+          if (!file.type.startsWith("image/")) {
+            reject(new Error(`画像ではないファイルです: ${file.name}`));
+            return;
+          }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(`読み込みに失敗しました: ${file.name}`));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error(`画像を開けませんでした: ${file.name}`));
+            img.onload = () => {
+              let width = img.naturalWidth || img.width;
+              let height = img.naturalHeight || img.height;
+              if (width > IMAGE_MAX_DIMENSION || height > IMAGE_MAX_DIMENSION) {
+                if (width >= height) {
+                  height = Math.round((height * IMAGE_MAX_DIMENSION) / width);
+                  width = IMAGE_MAX_DIMENSION;
+                } else {
+                  width = Math.round((width * IMAGE_MAX_DIMENSION) / height);
+                  height = IMAGE_MAX_DIMENSION;
+                }
+              }
+
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) {
+                reject(new Error("画像の圧縮処理に失敗しました。"));
+                return;
+              }
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+
+              const dataUrl = canvas.toDataURL("image/jpeg", IMAGE_JPEG_QUALITY);
+              const commaIndex = dataUrl.indexOf(",");
+              const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : "";
+              const approxBytes = Math.round((base64.length * 3) / 4);
+              resolve({
+                id: generateId("img"),
+                name: file.name || "image.jpg",
+                mimeType: "image/jpeg",
+                base64,
+                dataUrl,
+                sizeKB: Math.max(1, Math.round(approxBytes / 1024))
+              });
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      /* =====================================================================
+         Markdown Export / Download Helpers
+      ===================================================================== */
+      function buildMemoMarkdown(memo) {
+        const lines = [
+          `# ${memo.title}`,
+          "",
+          `- 作成日時: ${formatDateTime(memo.createdAt)}`,
+          `- 添付画像数: ${memo.imageCount || 0}枚`,
+          "",
+          "---",
+          ""
+        ];
+
+        const rawLines = String(memo.content || "").split(/\r?\n/);
+        rawLines.forEach((line) => {
+          const trimmed = line.trim();
+          if (/^[1-5][.．]\s*/.test(trimmed)) {
+            lines.push(`## ${trimmed}`);
+          } else if (/^【.+】$/.test(trimmed)) {
+            lines.push(`### ${trimmed}`);
+          } else {
+            lines.push(line);
+          }
+        });
+
+        if (memo.userNotes && memo.userNotes.trim()) {
+          lines.push("", "---", "", "## 元のメモ入力", "", memo.userNotes.trim());
+        }
+        return lines.join("\n").trim() + "\n";
+      }
+
+      async function copyTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+
+      function triggerDownload(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      /* =====================================================================
+         Safe DOM Rendering for Plain-Text Structured Memos
+      ===================================================================== */
+      function renderMemoBodySafe(container, content) {
+        container.replaceChildren();
+        const wrap = document.createElement("div");
+        wrap.className = "memo-rendered";
+
+        const lines = String(content || "").split(/\r?\n/);
+        lines.forEach((rawLine) => {
+          const trimmed = rawLine.trim();
+          if (!trimmed) return;
+
+          if (/^[1-5][.．]\s*/.test(trimmed)) {
+            const h = document.createElement("h3");
+            h.className = "memo-section-heading";
+            h.textContent = trimmed;
+            wrap.appendChild(h);
+            return;
+          }
+
+          if (/^【[^】]+】$/.test(trimmed)) {
+            const badge = document.createElement("div");
+            badge.className = "memo-bracket-label";
+            if (trimmed.includes("ユーザー")) {
+              badge.classList.add("user");
+            } else if (trimmed.includes("研究家") || trimmed.includes("書籍")) {
+              badge.classList.add("external");
+            }
+            badge.textContent = trimmed;
+            wrap.appendChild(badge);
+            return;
+          }
+
+          const p = document.createElement("p");
+          p.className = "memo-para";
+          p.textContent = rawLine;
+          wrap.appendChild(p);
+        });
+
+        container.appendChild(wrap);
+      }
+
+      /* =====================================================================
+         UI Rendering
+      ===================================================================== */
+      function syncCounts() {
+        document.getElementById("nav-memo-count").textContent = String(state.memos.length);
+        document.getElementById("nav-book-count").textContent = String(state.books.length);
+        document.getElementById("stat-memo-count").textContent = String(state.memos.length);
+        document.getElementById("stat-book-count").textContent = String(state.books.length);
+        const bytes = estimateStorageBytes();
+        const kb = (bytes / 1024).toFixed(bytes < 1024 && bytes > 0 ? 1 : 0);
+        document.getElementById("stat-storage-size").textContent = `${kb} KB`;
+        document.getElementById("masked-api-key").textContent = maskApiKey(state.apiKey);
+      }
+
+      function renderAppMode() {
+        const hasKey = Boolean(state.apiKey);
+        showElement(document.getElementById("onboarding-view"), !hasKey);
+        showElement(document.getElementById("app-shell"), hasKey);
+        if (hasKey) {
+          syncCounts();
+          switchTab(state.activeTab);
+        }
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll(".nav-tab").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          showElement(panel, panel.id === `tab-${tabName}`);
+        });
+
+        if (tabName === "memos") {
+          renderMemoList();
+          renderMemoDetail();
+        } else if (tabName === "books") {
+          renderBookList();
+          renderBookDetail();
+        } else if (tabName === "settings") {
+          syncCounts();
+        }
+      }
+
+      function renderImagePreviews() {
+        const grid = document.getElementById("image-preview-grid");
+        grid.replaceChildren();
+        if (state.pendingImages.length === 0) {
+          showElement(grid, false);
+          return;
+        }
+        showElement(grid, true);
+
+        state.pendingImages.forEach((img, index) => {
+          const item = document.createElement("div");
+          item.className = "thumb-item";
+
+          const imgEl = document.createElement("img");
+          imgEl.src = img.dataUrl;
+          imgEl.alt = img.name;
+          item.appendChild(imgEl);
+
+          const meta = document.createElement("div");
+          meta.className = "thumb-meta";
+          meta.textContent = `${img.sizeKB} KB`;
+          item.appendChild(meta);
+
+          const rmBtn = document.createElement("button");
+          rmBtn.type = "button";
+          rmBtn.className = "thumb-remove";
+          rmBtn.dataset.imgIndex = String(index);
+          rmBtn.setAttribute("aria-label", `${img.name} を削除`);
+          rmBtn.textContent = "×";
+          item.appendChild(rmBtn);
+
+          grid.appendChild(item);
+        });
+      }
+
+      function getFilteredMemos() {
+        const q = state.memoSearchQuery.trim().toLowerCase();
+        if (!q) return state.memos;
+        return state.memos.filter((m) => m.title.toLowerCase().includes(q));
+      }
+
+      function renderMemoList() {
+        const container = document.getElementById("memo-list-container");
+        const countText = document.getElementById("memo-list-count-text");
+        const searchStatus = document.getElementById("memo-search-status");
+        const filtered = getFilteredMemos();
+
+        countText.textContent = `${filtered.length}件`;
+        searchStatus.textContent = state.memoSearchQuery.trim()
+          ? `全${state.memos.length}件中`
+          : "新しい順";
+
+        container.replaceChildren();
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          const t = document.createElement("div");
+          t.className = "empty-state-title";
+          t.textContent = state.memos.length === 0
+            ? "まだ読書メモがありません"
+            : "条件に一致するメモが見つかりません";
+          const s = document.createElement("div");
+          s.className = "empty-state-sub";
+          s.textContent = state.memos.length === 0
+            ? "「メモ作成」タブから最初の読書メモを生成してみてください。"
+            : "検索キーワードを変えてみてください。";
+          empty.append(t, s);
+          container.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((memo) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "list-item";
+          btn.dataset.memoId = memo.id;
+          if (memo.id === state.selectedMemoId) {
+            btn.classList.add("selected");
+          }
+
+          const titleEl = document.createElement("div");
+          titleEl.className = "list-item-title";
+          titleEl.textContent = memo.title;
+
+          const snippetEl = document.createElement("div");
+          snippetEl.className = "list-item-snippet";
+          snippetEl.textContent = (memo.content || "").replace(/\s+/g, " ").trim().slice(0, 120);
+
+          const metaEl = document.createElement("div");
+          metaEl.className = "list-item-meta";
+          const dateSpan = document.createElement("span");
+          dateSpan.textContent = formatDateTime(memo.createdAt);
+          metaEl.appendChild(dateSpan);
+
+          if (memo.imageCount > 0) {
+            const imgChip = document.createElement("span");
+            imgChip.className = "chip";
+            imgChip.textContent = `画像 ${memo.imageCount}枚`;
+            metaEl.appendChild(imgChip);
+          }
+
+          btn.append(titleEl, snippetEl, metaEl);
+          container.appendChild(btn);
+        });
+      }
+
+      function renderMemoDetail() {
+        const container = document.getElementById("memo-detail-container");
+        const split = document.getElementById("memos-split");
+        container.replaceChildren();
+
+        const memo = state.memos.find((m) => m.id === state.selectedMemoId);
+        if (!memo) {
+          split.dataset.mobileDetail = "false";
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          const t = document.createElement("div");
+          t.className = "empty-state-title";
+          t.textContent = "メモを選択してください";
+          const s = document.createElement("div");
+          s.className = "empty-state-sub";
+          s.textContent = "左の一覧から読書メモを選ぶと、本文の確認・Markdownコピー・ダウンロード・削除ができます。";
+          empty.append(t, s);
+          container.appendChild(empty);
+          return;
+        }
+
+        const header = document.createElement("div");
+        header.className = "detail-header";
+
+        const backRow = document.createElement("div");
+        backRow.className = "detail-back-row";
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "btn btn-ghost btn-sm";
+        backBtn.dataset.action = "memo-back";
+        backBtn.textContent = "← 一覧に戻る";
+        backRow.appendChild(backBtn);
+        header.appendChild(backRow);
+
+        const titleEl = document.createElement("h2");
+        titleEl.className = "detail-title";
+        titleEl.textContent = memo.title;
+        header.appendChild(titleEl);
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "detail-meta";
+        const dSpan = document.createElement("span");
+        dSpan.textContent = `作成日時: ${formatDateTime(memo.createdAt)}`;
+        metaEl.appendChild(dSpan);
+        if (memo.imageCount > 0) {
+          const iSpan = document.createElement("span");
+          iSpan.textContent = `添付画像: ${memo.imageCount}枚（送信済み）`;
+          metaEl.appendChild(iSpan);
+        }
+        header.appendChild(metaEl);
+
+        const actions = document.createElement("div");
+        actions.className = "detail-actions";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn btn-secondary btn-sm";
+        copyBtn.dataset.action = "memo-copy-md";
+        copyBtn.dataset.memoId = memo.id;
+        copyBtn.textContent = "Markdownコピー";
+
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "btn btn-secondary btn-sm";
+        dlBtn.dataset.action = "memo-download-md";
+        dlBtn.dataset.memoId = memo.id;
+        dlBtn.textContent = ".md ダウンロード";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-danger btn-sm";
+        delBtn.dataset.action = "memo-delete";
+        delBtn.dataset.memoId = memo.id;
+        delBtn.textContent = "削除";
+
+        actions.append(copyBtn, dlBtn, delBtn);
+        header.appendChild(actions);
+
+        const body = document.createElement("div");
+        body.className = "detail-body";
+        const contentHost = document.createElement("div");
+        renderMemoBodySafe(contentHost, memo.content);
+        body.appendChild(contentHost);
+
+        if (memo.userNotes && memo.userNotes.trim()) {
+          const origBox = document.createElement("div");
+          origBox.className = "memo-user-input-box";
+          const origTitle = document.createElement("h3");
+          origTitle.textContent = "作成時に入力した元のメモ";
+          const origText = document.createElement("p");
+          origText.className = "memo-para";
+          origText.textContent = memo.userNotes;
+          origBox.append(origTitle, origText);
+          body.appendChild(origBox);
+        }
+
+        container.append(header, body);
+      }
+
+      function renderBookList() {
+        const container = document.getElementById("book-list-container");
+        const countText = document.getElementById("book-list-count-text");
+        countText.textContent = `${state.books.length}冊`;
+        container.replaceChildren();
+
+        if (state.books.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          const t = document.createElement("div");
+          t.className = "empty-state-title";
+          t.textContent = "次に読む本はまだありません";
+          const s = document.createElement("div");
+          s.className = "empty-state-sub";
+          s.textContent = "上の入力欄から追加するか、「AIで3冊補充する」ボタンを押してください。";
+          empty.append(t, s);
+          container.appendChild(empty);
+          return;
+        }
+
+        state.books.forEach((book) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "list-item";
+          btn.dataset.bookId = book.id;
+          if (book.id === state.selectedBookId) {
+            btn.classList.add("selected");
+          }
+
+          const titleEl = document.createElement("div");
+          titleEl.className = "list-item-title";
+          titleEl.textContent = book.title;
+
+          const snippetEl = document.createElement("div");
+          snippetEl.className = "list-item-snippet";
+          snippetEl.textContent = book.summary || book.reason || "";
+
+          const metaEl = document.createElement("div");
+          metaEl.className = "list-item-meta";
+          const chip = document.createElement("span");
+          chip.className = `chip ${book.source === "auto" ? "chip-auto" : "chip-manual"}`;
+          chip.textContent = book.source === "auto" ? "AI自動補充" : "手動追加";
+          metaEl.appendChild(chip);
+
+          if (book.author) {
+            const authorSpan = document.createElement("span");
+            authorSpan.textContent = book.author;
+            metaEl.appendChild(authorSpan);
+          }
+
+          btn.append(titleEl, snippetEl, metaEl);
+          container.appendChild(btn);
+        });
+      }
+
+      function renderBookDetail() {
+        const container = document.getElementById("book-detail-container");
+        const split = document.getElementById("books-split");
+        container.replaceChildren();
+
+        const book = state.books.find((b) => b.id === state.selectedBookId);
+        if (!book) {
+          split.dataset.mobileDetail = "false";
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          const t = document.createElement("div");
+          t.className = "empty-state-title";
+          t.textContent = "書籍を選択してください";
+          const s = document.createElement("div");
+          s.className = "empty-state-sub";
+          s.textContent = "左の一覧から本を選ぶと、あらすじ・おすすめ理由の確認や「メモ作成」への転記ができます。";
+          empty.append(t, s);
+          container.appendChild(empty);
+          return;
+        }
+
+        const header = document.createElement("div");
+        header.className = "detail-header";
+
+        const backRow = document.createElement("div");
+        backRow.className = "detail-back-row";
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "btn btn-ghost btn-sm";
+        backBtn.dataset.action = "book-back";
+        backBtn.textContent = "← 一覧に戻る";
+        backRow.appendChild(backBtn);
+        header.appendChild(backRow);
+
+        const titleEl = document.createElement("h2");
+        titleEl.className = "detail-title";
+        titleEl.textContent = book.title;
+        header.appendChild(titleEl);
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "detail-meta";
+        const chip = document.createElement("span");
+        chip.className = `chip ${book.source === "auto" ? "chip-auto" : "chip-manual"}`;
+        chip.textContent = book.source === "auto" ? "AI自動補充" : "手動追加";
+        metaEl.appendChild(chip);
+
+        const authorSpan = document.createElement("span");
+        authorSpan.textContent = `著者: ${book.author || "不明"}`;
+        metaEl.appendChild(authorSpan);
+
+        const dateSpan = document.createElement("span");
+        dateSpan.textContent = `追加日: ${formatDateTime(book.createdAt)}`;
+        metaEl.appendChild(dateSpan);
+        header.appendChild(metaEl);
+
+        const actions = document.createElement("div");
+        actions.className = "detail-actions";
+
+        const writeBtn = document.createElement("button");
+        writeBtn.type = "button";
+        writeBtn.className = "btn btn-primary btn-sm";
+        writeBtn.dataset.action = "book-write-memo";
+        writeBtn.dataset.bookId = book.id;
+        writeBtn.textContent = "この本で読書メモを作成";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-danger btn-sm";
+        delBtn.dataset.action = "book-delete";
+        delBtn.dataset.bookId = book.id;
+        delBtn.textContent = "削除";
+
+        actions.append(writeBtn, delBtn);
+        header.appendChild(actions);
+
+        const body = document.createElement("div");
+        body.className = "detail-body";
+
+        const summaryBlock = document.createElement("div");
+        summaryBlock.className = "book-detail-block";
+        const summaryLabel = document.createElement("div");
+        summaryLabel.className = "book-detail-label";
+        summaryLabel.textContent = "あらすじ";
+        const summaryText = document.createElement("p");
+        summaryText.className = "book-detail-text";
+        summaryText.textContent = book.summary || "情報なし";
+        summaryBlock.append(summaryLabel, summaryText);
+
+        const reasonBlock = document.createElement("div");
+        reasonBlock.className = "book-detail-block";
+        const reasonLabel = document.createElement("div");
+        reasonLabel.className = "book-detail-label";
+        reasonLabel.textContent = "おすすめ理由";
+        const reasonText = document.createElement("p");
+        reasonText.className = "book-detail-text";
+        reasonText.textContent = book.reason || "情報なし";
+        reasonBlock.append(reasonLabel, reasonText);
+
+        body.append(summaryBlock, reasonBlock);
+        container.append(header, body);
+      }
+
+      /* =====================================================================
+         Reading List Operations (Auto-remove on finish & Auto-replenish)
+      ===================================================================== */
+      function removeMatchingBook(title) {
+        const targetNorm = normalizeTitle(title);
+        if (!targetNorm) return [];
+        const removed = [];
+        state.books = state.books.filter((book) => {
+          const bookNorm = normalizeTitle(book.title);
+          if (bookNorm && bookNorm === targetNorm) {
+            removed.push(book.title);
+            if (state.selectedBookId === book.id) {
+              state.selectedBookId = null;
+            }
+            return false;
+          }
+          return true;
+        });
+        if (removed.length > 0) {
+          saveBooks();
+        }
+        return removed;
+      }
+
+      async function replenishBooks(count = AUTO_REPLENISH_COUNT) {
+        const excludeSet = new Set();
+        const excludeTitles = [];
+        [...state.books.map((b) => b.title), ...state.memos.map((m) => m.title)].forEach((t) => {
+          const norm = normalizeTitle(t);
+          if (norm && !excludeSet.has(norm)) {
+            excludeSet.add(norm);
+            excludeTitles.push(t);
+          }
+        });
+
+        const recs = await generateBookRecommendations({
+          excludeTitles,
+          recentMemos: state.memos,
+          count
+        });
+
+        const now = new Date().toISOString();
+        const added = [];
+        recs.forEach((rec) => {
+          const norm = normalizeTitle(rec.title);
+          if (!norm || excludeSet.has(norm)) return;
+          excludeSet.add(norm);
+          const item = {
+            id: generateId("book"),
+            title: rec.title,
+            author: rec.author,
+            summary: rec.summary,
+            reason: rec.reason,
+            source: "auto",
+            createdAt: now
+          };
+          state.books.unshift(item);
+          added.push(item);
+        });
+
+        if (added.length > 0) {
+          saveBooks();
+        }
+        return added;
+      }
+
+      /* =====================================================================
+         Event Handlers Setup
+      ===================================================================== */
+      function bindEvents() {
+        /* --- Onboarding --- */
+        document.getElementById("onboarding-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const input = document.getElementById("onboarding-api-key");
+          const btn = document.getElementById("onboarding-submit-btn");
+          const errEl = document.getElementById("onboarding-error");
+          const key = input.value.trim();
+
+          setBanner(errEl, "");
+          btn.disabled = true;
+          btn.textContent = "APIキーを確認中...";
+          try {
+            await verifyApiKey(key);
+            saveApiKey(key);
+            input.value = "";
+            showToast("APIキーの有効性を確認しました。", "success");
+            renderAppMode();
+          } catch (err) {
+            setBanner(errEl, err.message || "APIキーの確認に失敗しました。");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "有効性を確認してはじめる";
+          }
+        });
+
+        /* --- Navigation Tabs --- */
+        document.querySelectorAll(".nav-tab").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            switchTab(btn.dataset.tab);
+          });
+        });
+
+        /* --- Image Attachment --- */
+        const dropzone = document.getElementById("image-dropzone");
+        const fileInput = document.getElementById("memo-images-input");
+
+        const handleFiles = async (fileList) => {
+          const files = Array.from(fileList || []);
+          if (files.length === 0) return;
+
+          const remaining = MAX_IMAGES - state.pendingImages.length;
+          if (remaining <= 0) {
+            showToast(`画像は最大${MAX_IMAGES}枚まで添付できます。`, "error");
+            return;
+          }
+
+          const toProcess = files.slice(0, remaining);
+          if (files.length > remaining) {
+            showToast(`上限${MAX_IMAGES}枚のため先頭${remaining}枚のみ追加します。`);
+          }
+
+          for (const file of toProcess) {
+            try {
+              const compressed = await compressImageFile(file);
+              state.pendingImages.push(compressed);
+            } catch (err) {
+              showToast(err.message || "画像の処理に失敗しました。", "error");
+            }
+          }
+          renderImagePreviews();
+        };
+
+        dropzone.addEventListener("click", () => fileInput.click());
+        dropzone.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileInput.click();
+          }
+        });
+        dropzone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropzone.classList.add("dragover");
+        });
+        dropzone.addEventListener("dragleave", () => {
+          dropzone.classList.remove("dragover");
+        });
+        dropzone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("dragover");
+          handleFiles(e.dataTransfer?.files);
+        });
+        fileInput.addEventListener("change", () => {
+          handleFiles(fileInput.files);
+          fileInput.value = "";
+        });
+
+        document.getElementById("image-preview-grid").addEventListener("click", (e) => {
+          const rmBtn = e.target.closest(".thumb-remove");
+          if (!rmBtn) return;
+          const idx = Number(rmBtn.dataset.imgIndex);
+          if (Number.isInteger(idx) && idx >= 0 && idx < state.pendingImages.length) {
+            state.pendingImages.splice(idx, 1);
+            renderImagePreviews();
+          }
+        });
+
+        /* --- Create Memo Form --- */
+        const progressEl = document.getElementById("create-progress");
+        const setProgress = (steps) => {
+          progressEl.replaceChildren();
+          if (!steps || steps.length === 0) {
+            showElement(progressEl, false);
+            return;
+          }
+          showElement(progressEl, true);
+          steps.forEach((st) => {
+            const row = document.createElement("div");
+            row.className = `status-step ${st.status}`;
+            if (st.status === "active") {
+              const sp = document.createElement("span");
+              sp.className = "spinner";
+              row.appendChild(sp);
+            } else {
+              const mark = document.createElement("span");
+              mark.textContent = st.status === "done" ? "✓" : "・";
+              row.appendChild(mark);
+            }
+            const txt = document.createElement("span");
+            txt.textContent = st.label;
+            row.appendChild(txt);
+            progressEl.appendChild(row);
+          });
+        };
+
+        document.getElementById("clear-create-btn").addEventListener("click", () => {
+          document.getElementById("memo-title-input").value = "";
+          document.getElementById("memo-notes-input").value = "";
+          state.pendingImages = [];
+          renderImagePreviews();
+          setBanner(document.getElementById("create-error"), "");
+          setBanner(document.getElementById("create-success"), "");
+          setProgress([]);
+        });
+
+        document.getElementById("create-memo-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const titleInput = document.getElementById("memo-title-input");
+          const notesInput = document.getElementById("memo-notes-input");
+          const btn = document.getElementById("generate-memo-btn");
+          const errEl = document.getElementById("create-error");
+          const okEl = document.getElementById("create-success");
+
+          const title = titleInput.value.trim();
+          const userNotes = notesInput.value.trim();
+          if (!title) {
+            setBanner(errEl, "書籍タイトルを入力してください。");
+            return;
+          }
+
+          setBanner(errEl, "");
+          setBanner(okEl, "");
+          btn.disabled = true;
+
+          const imagesSnapshot = [...state.pendingImages];
+          setProgress([
+            { label: "Gemini APIで読書メモを生成中...", status: "active" },
+            { label: "読書リストの整合チェック・自動補充", status: "pending" }
+          ]);
+
+          try {
+            const generatedText = await generateReadingMemo(title, userNotes, imagesSnapshot);
+            const newMemo = {
+              id: generateId("memo"),
+              title,
+              userNotes,
+              content: generatedText,
+              imageCount: imagesSnapshot.length,
+              createdAt: new Date().toISOString()
+            };
+
+            state.memos.unshift(newMemo);
+            try {
+              saveMemos();
+            } catch {
+              state.memos.shift();
+              throw new Error("ブラウザの保存容量が上限に達しました。不要なメモを削除するかバックアップしてください。");
+            }
+            state.selectedMemoId = newMemo.id;
+
+            const removedTitles = removeMatchingBook(title);
+            let addedBooks = [];
+            let replenishError = "";
+
+            if (state.books.length <= AUTO_REPLENISH_THRESHOLD) {
+              setProgress([
+                { label: "読書メモを生成して保存しました", status: "done" },
+                { label: `読書リストが${state.books.length}冊のため3冊を自動補充中...`, status: "active" }
+              ]);
+              try {
+                addedBooks = await replenishBooks(AUTO_REPLENISH_COUNT);
+              } catch (repErr) {
+                replenishError = repErr.message || "自動補充に失敗しました。";
+              }
+            }
+
+            setProgress([]);
+            syncCounts();
+
+            titleInput.value = "";
+            notesInput.value = "";
+            state.pendingImages = [];
+            renderImagePreviews();
+
+            const summaryParts = [`「${title}」の読書メモを保存しました。`];
+            if (removedTitles.length > 0) {
+              summaryParts.push(`読書リストから一致した ${removedTitles.length}冊 を削除しました。`);
+            }
+            if (addedBooks.length > 0) {
+              summaryParts.push(`読書リストに ${addedBooks.length}冊 を自動補充しました。`);
+            }
+            if (replenishError) {
+              summaryParts.push(`（注意: 自動補充はスキップされました: ${replenishError}）`);
+            }
+
+            showToast("読書メモを保存しました。", "success");
+            setBanner(okEl, summaryParts.join(" "));
+
+            // Navigate to memos tab so the user immediately sees their generated memo
+            state.selectedMemoId = newMemo.id;
+            switchTab("memos");
+            document.getElementById("memos-split").dataset.mobileDetail = "true";
+          } catch (err) {
+            setProgress([]);
+            setBanner(errEl, err.message || "読書メモの生成に失敗しました。");
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        /* --- Memos List & Detail Events (Index/ID Delegation) --- */
+        document.getElementById("memo-search-input").addEventListener("input", (e) => {
+          state.memoSearchQuery = e.target.value;
+          renderMemoList();
+        });
+
+        document.getElementById("memo-list-container").addEventListener("click", (e) => {
+          const item = e.target.closest(".list-item");
+          if (!item) return;
+          state.selectedMemoId = item.dataset.memoId;
+          document.getElementById("memos-split").dataset.mobileDetail = "true";
+          renderMemoList();
+          renderMemoDetail();
+        });
+
+        document.getElementById("memo-detail-container").addEventListener("click", async (e) => {
+          const btn = e.target.closest("button[data-action]");
+          if (!btn) return;
+          const action = btn.dataset.action;
+
+          if (action === "memo-back") {
+            document.getElementById("memos-split").dataset.mobileDetail = "false";
+            return;
+          }
+
+          const memo = state.memos.find((m) => m.id === btn.dataset.memoId);
+          if (!memo) return;
+
+          if (action === "memo-copy-md") {
+            try {
+              await copyTextToClipboard(buildMemoMarkdown(memo));
+              showToast("Markdown形式でコピーしました。", "success");
+            } catch {
+              showToast("クリップボードへのコピーに失敗しました。", "error");
+            }
+            return;
+          }
+
+          if (action === "memo-download-md") {
+            const filename = `${formatDateForFile(memo.createdAt)}_${sanitizeFilename(memo.title)}.md`;
+            triggerDownload(buildMemoMarkdown(memo), filename, "text/markdown;charset=utf-8");
+            showToast(`${filename} をダウンロードしました。`, "success");
+            return;
+          }
+
+          if (action === "memo-delete") {
+            const choice = await openConfirmModal({
+              title: "読書メモを削除",
+              message: `「${memo.title}」の読書メモを削除しますか？この操作は元に戻せません。`,
+              buttons: [
+                { label: "キャンセル", value: "cancel", className: "btn-secondary" },
+                { label: "削除する", value: "delete", className: "btn-danger-solid" }
+              ]
+            });
+            if (choice !== "delete") return;
+            state.memos = state.memos.filter((m) => m.id !== memo.id);
+            saveMemos();
+            state.selectedMemoId = state.memos[0]?.id || null;
+            document.getElementById("memos-split").dataset.mobileDetail = "false";
+            syncCounts();
+            renderMemoList();
+            renderMemoDetail();
+            showToast("読書メモを削除しました。");
+          }
+        });
+
+        /* --- Books Add / Replenish / List / Detail --- */
+        document.getElementById("add-book-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const input = document.getElementById("book-title-input");
+          const btn = document.getElementById("add-book-btn");
+          const errEl = document.getElementById("book-error");
+          const title = input.value.trim();
+
+          if (!title) return;
+          const norm = normalizeTitle(title);
+          if (norm && state.books.some((b) => normalizeTitle(b.title) === norm)) {
+            setBanner(errEl, `「${title}」はすでに読書リストに登録されています。`);
+            return;
+          }
+
+          setBanner(errEl, "");
+          btn.disabled = true;
+          btn.textContent = "取得中...";
+          try {
+            const info = await fetchBookInfoByTitle(title);
+            const newBook = {
+              id: generateId("book"),
+              title: info.title,
+              author: info.author,
+              summary: info.summary,
+              reason: info.reason,
+              source: "manual",
+              createdAt: new Date().toISOString()
+            };
+            state.books.unshift(newBook);
+            saveBooks();
+            state.selectedBookId = newBook.id;
+            input.value = "";
+            syncCounts();
+            renderBookList();
+            renderBookDetail();
+            document.getElementById("books-split").dataset.mobileDetail = "true";
+            showToast(`「${newBook.title}」を追加しました。`, "success");
+          } catch (err) {
+            setBanner(errEl, err.message || "書籍情報の取得に失敗しました。");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "AIで情報取得して追加";
+          }
+        });
+
+        document.getElementById("replenish-books-btn").addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          const errEl = document.getElementById("book-error");
+          setBanner(errEl, "");
+          btn.disabled = true;
+          const originalLabel = btn.textContent;
+          btn.textContent = "補充中...";
+          try {
+            const added = await replenishBooks(AUTO_REPLENISH_COUNT);
+            syncCounts();
+            renderBookList();
+            if (added.length > 0) {
+              state.selectedBookId = added[0].id;
+              renderBookDetail();
+              showToast(`${added.length}冊を読書リストに追加しました。`, "success");
+            } else {
+              showToast("新しい候補が見つかりませんでした。");
+            }
+          } catch (err) {
+            setBanner(errEl, err.message || "書籍の補充に失敗しました。");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = originalLabel;
+          }
+        });
+
+        document.getElementById("book-list-container").addEventListener("click", (e) => {
+          const item = e.target.closest(".list-item");
+          if (!item) return;
+          state.selectedBookId = item.dataset.bookId;
+          document.getElementById("books-split").dataset.mobileDetail = "true";
+          renderBookList();
+          renderBookDetail();
+        });
+
+        document.getElementById("book-detail-container").addEventListener("click", async (e) => {
+          const btn = e.target.closest("button[data-action]");
+          if (!btn) return;
+          const action = btn.dataset.action;
+
+          if (action === "book-back") {
+            document.getElementById("books-split").dataset.mobileDetail = "false";
+            return;
+          }
+
+          const book = state.books.find((b) => b.id === btn.dataset.bookId);
+          if (!book) return;
+
+          if (action === "book-write-memo") {
+            document.getElementById("memo-title-input").value = book.title;
+            switchTab("create");
+            document.getElementById("memo-notes-input").focus();
+            showToast(`「${book.title}」をメモ作成欄にセットしました。`);
+            return;
+          }
+
+          if (action === "book-delete") {
+            const choice = await openConfirmModal({
+              title: "読書リストから削除",
+              message: `「${book.title}」を読書リストから削除しますか？`,
+              buttons: [
+                { label: "キャンセル", value: "cancel", className: "btn-secondary" },
+                { label: "削除する", value: "delete", className: "btn-danger-solid" }
+              ]
+            });
+            if (choice !== "delete") return;
+            state.books = state.books.filter((b) => b.id !== book.id);
+            saveBooks();
+            state.selectedBookId = state.books[0]?.id || null;
+            document.getElementById("books-split").dataset.mobileDetail = "false";
+            syncCounts();
+            renderBookList();
+            renderBookDetail();
+            showToast("読書リストから削除しました。");
+          }
+        });
+
+        /* --- Settings --- */
+        document.getElementById("update-key-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const input = document.getElementById("settings-api-key-input");
+          const btn = document.getElementById("update-key-btn");
+          const errEl = document.getElementById("settings-key-error");
+          const okEl = document.getElementById("settings-key-success");
+          const newKey = input.value.trim();
+
+          setBanner(errEl, "");
+          setBanner(okEl, "");
+          if (!newKey) {
+            setBanner(errEl, "新しいAPIキーを入力してください。");
+            return;
+          }
+
+          btn.disabled = true;
+          btn.textContent = "確認中...";
+          try {
+            await verifyApiKey(newKey);
+            saveApiKey(newKey);
+            input.value = "";
+            syncCounts();
+            setBanner(okEl, "新しいAPIキーの有効性を確認し、更新しました。");
+            showToast("APIキーを更新しました。", "success");
+          } catch (err) {
+            setBanner(errEl, err.message || "APIキーの更新に失敗しました。");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "確認して更新";
+          }
+        });
+
+        document.getElementById("export-data-btn").addEventListener("click", () => {
+          const includeKey = document.getElementById("export-include-key").checked;
+          const payload = {
+            app: "reading-assistant",
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            apiKey: includeKey ? state.apiKey : "",
+            memos: state.memos,
+            books: state.books
+          };
+          const filename = `reading_assistant_backup_${formatDateForFile()}.json`;
+          triggerDownload(JSON.stringify(payload, null, 2), filename, "application/json;charset=utf-8");
+          const msgEl = document.getElementById("settings-data-message");
+          msgEl.textContent = `${filename} をエクスポートしました（メモ ${state.memos.length}件・読書リスト ${state.books.length}冊${includeKey ? "・APIキー含む" : "・APIキー除外"}）。`;
+          showElement(msgEl, true);
+          showToast("バックアップファイルを保存しました。", "success");
+        });
+
+        const importInput = document.getElementById("import-file-input");
+        document.getElementById("import-data-btn").addEventListener("click", () => {
+          importInput.click();
+        });
+
+        importInput.addEventListener("change", async () => {
+          const file = importInput.files?.[0];
+          importInput.value = "";
+          if (!file) return;
+
+          const msgEl = document.getElementById("settings-data-message");
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            if (!parsed || !Array.isArray(parsed.memos) || !Array.isArray(parsed.books)) {
+              throw new Error("バックアップファイルの形式が正しくありません。");
+            }
+
+            const choice = await openConfirmModal({
+              title: "バックアップのインポート方法",
+              message: `ファイル内容:\n・読書メモ: ${parsed.memos.length}件\n・次に読む本: ${parsed.books.length}冊\n・APIキー: ${parsed.apiKey ? "含まれています" : "含まれていません"}\n\n現在のデータとどのように復元しますか？`,
+              buttons: [
+                { label: "キャンセル", value: "cancel", className: "btn-secondary" },
+                { label: "統合（マージ）", value: "merge", className: "btn-secondary" },
+                { label: "上書き復元", value: "replace", className: "btn-primary" }
+              ]
+            });
+
+            if (choice !== "merge" && choice !== "replace") return;
+
+            const cleanMemos = parsed.memos
+              .filter((m) => m && typeof m.title === "string")
+              .map((m) => ({
+                id: typeof m.id === "string" && m.id ? m.id : generateId("memo"),
+                title: m.title,
+                userNotes: typeof m.userNotes === "string" ? m.userNotes : "",
+                content: typeof m.content === "string" ? m.content : "",
+                imageCount: Number.isFinite(m.imageCount) ? m.imageCount : 0,
+                createdAt: typeof m.createdAt === "string" ? m.createdAt : new Date().toISOString()
+              }));
+
+            const cleanBooks = parsed.books
+              .filter((b) => b && typeof b.title === "string")
+              .map((b) => ({
+                id: typeof b.id === "string" && b.id ? b.id : generateId("book"),
+                title: b.title,
+                author: typeof b.author === "string" ? b.author : "不明",
+                summary: typeof b.summary === "string" ? b.summary : "",
+                reason: typeof b.reason === "string" ? b.reason : "",
+                source: b.source === "auto" ? "auto" : "manual",
+                createdAt: typeof b.createdAt === "string" ? b.createdAt : new Date().toISOString()
+              }));
+
+            if (choice === "replace") {
+              state.memos = cleanMemos;
+              state.books = cleanBooks;
+            } else {
+              const memoMap = new Map(state.memos.map((m) => [m.id, m]));
+              cleanMemos.forEach((m) => {
+                if (!memoMap.has(m.id)) memoMap.set(m.id, m);
+              });
+              state.memos = Array.from(memoMap.values());
+
+              const bookNorms = new Set(state.books.map((b) => normalizeTitle(b.title)));
+              cleanBooks.forEach((b) => {
+                const n = normalizeTitle(b.title);
+                if (!bookNorms.has(n)) {
+                  bookNorms.add(n);
+                  state.books.push(b);
+                }
+              });
+            }
+
+            state.memos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+            state.books.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+            if (typeof parsed.apiKey === "string" && parsed.apiKey.trim()) {
+              saveApiKey(parsed.apiKey.trim());
+            }
+
+            saveMemos();
+            saveBooks();
+            syncCounts();
+            renderMemoList();
+            renderMemoDetail();
+            renderBookList();
+            renderBookDetail();
+
+            msgEl.textContent = `インポートを完了しました（現在の合計: メモ ${state.memos.length}件・読書リスト ${state.books.length}冊）。`;
+            showElement(msgEl, true);
+            showToast("バックアップを復元しました。", "success");
+          } catch (err) {
+            showToast(err.message || "インポートに失敗しました。", "error");
+          }
+        });
+
+        document.getElementById("wipe-data-btn").addEventListener("click", async () => {
+          const choice = await openConfirmModal({
+            title: "全データを消去",
+            message: "APIキー、すべての読書メモ、次に読む本リストをこのブラウザから完全に削除します。\n先にJSONバックアップをエクスポートすることをおすすめします。\n本当に削除しますか？",
+            buttons: [
+              { label: "キャンセル", value: "cancel", className: "btn-secondary" },
+              { label: "すべて消去する", value: "wipe", className: "btn-danger-solid" }
+            ]
+          });
+          if (choice !== "wipe") return;
+
+          clearAllStorage();
+          showToast("すべてのデータを消去しました。");
+          renderAppMode();
+        });
+      }
+
+      /* =====================================================================
+         Boot
+      ===================================================================== */
+      function init() {
+        loadState();
+        bindEvents();
+        renderAppMode();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
